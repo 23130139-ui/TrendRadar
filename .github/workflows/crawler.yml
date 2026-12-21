@@ -40,7 +40,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: crawler-${{ github.ref_name }}
+  group: crawler-${{ github.ref_name }}-v2
   cancel-in-progress: true
 
 permissions:
@@ -176,18 +176,23 @@ jobs:
         run: |
           rm -rf _pages_dist
           mkdir -p _pages_dist
-          if [ -f index.html ]; then
-            cp index.html _pages_dist/index.html
-          else
-            LATEST_HTML=$(find output -type f -name "*.html" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
-            if [ -n "$LATEST_HTML" ] && [ -f "$LATEST_HTML" ]; then
-              echo "Using latest HTML report: $LATEST_HTML"
-              cp "$LATEST_HTML" _pages_dist/index.html
-            else
-              echo "❌ No HTML report found (checked index.html and output/)"
-              exit 1
-            fi
+                LATEST_HTML=$(find output -type f -name '*.html' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$LATEST_HTML" ] || [ ! -f "$LATEST_HTML" ]; then
+            echo "❌ No HTML report found in output/"
+          exit 1
           fi
+          echo "Selected HTML report: $LATEST_HTML"
+          ls -lh --time-style=full-iso "$LATEST_HTML"
+          REPORT_DIR=$(dirname "$LATEST_HTML")
+          if [ "$REPORT_DIR" != "output" ] && [ "$REPORT_DIR" != "." ]; then
+            find "$REPORT_DIR" -maxdepth 1 -type f ! -name '*.html' -exec cp -p {} _pages_dist/ \;
+            for subdir in "$REPORT_DIR"/*/; do
+              if [ -d "$subdir" ]; then
+                cp -rp "$subdir" _pages_dist/
+              fi
+            done
+          fi
+          cp -p "$LATEST_HTML" _pages_dist/index.html
           cd _pages_dist
           touch .nojekyll
           git init
